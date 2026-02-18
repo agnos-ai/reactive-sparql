@@ -1,8 +1,8 @@
 package ai.agnos.sparql.stream.client
 
-import akka.NotUsed
-import akka.stream.FlowShape
-import akka.stream.scaladsl.{Flow, GraphDSL, Merge, Partition}
+import org.apache.pekko.NotUsed
+import org.apache.pekko.stream.FlowShape
+import org.apache.pekko.stream.scaladsl.{Flow, GraphDSL, Merge, Partition}
 import ai.agnos.sparql.api.{SparqlConstruct, _}
 
 
@@ -26,6 +26,7 @@ trait SparqlRequestFlowBuilder extends SparqlQueryFlowBuilder
         case SparqlRequest(_: SparqlQuery, _)     => 0
         case SparqlRequest(_: SparqlUpdate, _)    => 1
         case SparqlRequest(_: SparqlConstruct, _) => 2
+        case _ => throw new IllegalArgumentException("unsupported query type")
       }))
 
       val responseMerger = builder.add(Merge[SparqlResponse](routes).named("merge.sparqlResponse"))

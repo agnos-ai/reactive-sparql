@@ -1,20 +1,19 @@
 package ai.agnos.sparql.stream
 
-import akka.actor.ActorSystem
-import akka.http.scaladsl.Http
-import akka.stream.ActorMaterializer
-import akka.stream.scaladsl.Keep
-import akka.stream.testkit.scaladsl.{TestSink, TestSource}
-import akka.testkit.TestKit
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.http.scaladsl.Http
+import org.apache.pekko.stream.Materializer
+import org.apache.pekko.stream.scaladsl.Keep
+import org.apache.pekko.stream.testkit.scaladsl.{TestSink, TestSource}
+import org.apache.pekko.testkit.TestKit
 import ai.agnos.sparql.SparqlQueries
 import ai.agnos.sparql.api._
 import ai.agnos.sparql.stream.client.{HttpClientFlowBuilder, HttpEndpointFlow, SparqlRequestFlowBuilder}
 import ai.agnos.test.HttpEndpointSuiteTestRunner
 import org.scalatest._
 
-import scala.concurrent.Await
+import scala.concurrent.{Await, ExecutionContext}
 import scala.concurrent.duration._
-import scala.language.postfixOps
 
 /**
   * This test runs as part of the [[HttpEndpointSuiteTestRunner]] Suite.
@@ -23,13 +22,13 @@ import scala.language.postfixOps
 class MappingStreamSparqlClientSpec() extends TestKit(ActorSystem("MappingStreamSparqlClientSpec"))
   with WordSpecLike with MustMatchers with BeforeAndAfterAll with SparqlQueries with SparqlRequestFlowBuilder with HttpClientFlowBuilder {
 
-  implicit val materializer = ActorMaterializer()(system)
-  implicit val dispatcher = system.dispatcher
-  implicit val prefixMapping = PrefixMapping.none
+  implicit val materializer: Materializer = Materializer(system)
+  implicit val dispatcher: ExecutionContext = system.dispatcher
+  implicit val prefixMapping: PrefixMapping = PrefixMapping.none
 
   implicit val errorHandler: ErrorHandler = DefaultErrorHandler
 
-  val receiveTimeout = 5 seconds
+  val receiveTimeout: FiniteDuration = 5 seconds
 
   import HttpEndpointSuiteTestRunner._
 
@@ -52,6 +51,7 @@ class MappingStreamSparqlClientSpec() extends TestKit(ActorSystem("MappingStream
 
       sink.expectNext(receiveTimeout) match {
         case SparqlResponse (_, true, _, result, None) => assert(result === emptyResult)
+        case _ => fail("unexpected response")
       }
     }
 

@@ -3,16 +3,16 @@ package ai.agnos.sparql.stream
 import java.io.File
 import java.net.URL
 
-import akka.actor.ActorSystem
-import akka.http.scaladsl.Http
-import akka.http.scaladsl.Http.ServerBinding
-import akka.http.scaladsl.model.{HttpEntity, HttpResponse}
-import akka.http.scaladsl.server.Directives._
-import akka.stream.ActorMaterializer
-import akka.stream.scaladsl._
-import akka.stream.testkit.TestSubscriber.Probe
-import akka.stream.testkit.scaladsl.{TestSink, TestSource}
-import akka.testkit.TestKit
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.http.scaladsl.Http
+import org.apache.pekko.http.scaladsl.Http.ServerBinding
+import org.apache.pekko.http.scaladsl.model.{HttpEntity, HttpResponse}
+import org.apache.pekko.http.scaladsl.server.Directives._
+import org.apache.pekko.stream.Materializer
+import org.apache.pekko.stream.scaladsl._
+import org.apache.pekko.stream.testkit.TestSubscriber.Probe
+import org.apache.pekko.stream.testkit.scaladsl.{TestSink, TestSource}
+import org.apache.pekko.testkit.TestKit
 
 import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.concurrent.duration._
@@ -39,11 +39,11 @@ class GraphStoreProtocolBuilderSpec extends TestKit(ActorSystem("GraphStoreProto
   with SparqlQueries
   with RdfModelTestUtils {
 
-  implicit val materializer: ActorMaterializer = ActorMaterializer()(system)
+  implicit val materializer: Materializer = Materializer(system)
   implicit val dispatcher: ExecutionContext = system.dispatcher
   implicit val prefixMapping: PrefixMapping = PrefixMapping.none
 
-  import scala.collection.JavaConverters._
+  import scala.jdk.CollectionConverters._
 
   implicit val errorHandler: ErrorHandler = DefaultErrorHandler
 
@@ -128,6 +128,8 @@ class GraphStoreProtocolBuilderSpec extends TestKit(ActorSystem("GraphStoreProto
         }
       case SparqlResponse(request, success, _, result, error) =>
         info(s"response status for $request ===>>> $success / ${result.size} items/ error: $error")
+      case _ =>
+        fail(s"unexpected response: $response")
 
     }
     response
@@ -174,6 +176,7 @@ class GraphStoreProtocolBuilderSpec extends TestKit(ActorSystem("GraphStoreProto
       checkAllGood(sparqlSink) match {
         case SparqlResponse (_, true, _, result, None) =>
           assert(result === query1Result)
+        case _ => fail("unexpected response")
       }
 
       // now check with GetGraph (graph-store protocol variant)
@@ -194,6 +197,7 @@ class GraphStoreProtocolBuilderSpec extends TestKit(ActorSystem("GraphStoreProto
       checkAllGood(sparqlSink) match {
         case SparqlResponse (_, true, _, result, None) =>
           assert(result === query2Result)
+        case _ => fail("unexpected response")
       }
 
       // now check with GetGraph (graph-store protocol variant)
@@ -215,6 +219,7 @@ class GraphStoreProtocolBuilderSpec extends TestKit(ActorSystem("GraphStoreProto
       checkAllGood(sparqlSink) match {
         case SparqlResponse (_, true, _, result, None) =>
           assert(result === query2Result)
+        case _ => fail("unexpected response")
       }
 
       // now check with GetGraph (graph-store protocol variant)
@@ -299,10 +304,12 @@ class GraphStoreProtocolBuilderSpec extends TestKit(ActorSystem("GraphStoreProto
               case path if path.toString == "labels.ttl" =>
                 val fileSource = FileIO.fromPath(new File(s"$rootFolder/$path").toPath)
                 complete(HttpResponse(entity = HttpEntity(`text/turtle`, fileSource)))
+              case path =>
+                complete(HttpResponse(status = 404, entity = s"file not found: $path") )
             }
           }
 
-        Http().bindAndHandle(route, serverEndpoint.host, serverEndpoint.port, log = system.log)
+        Http().newServerAt(serverEndpoint.host, serverEndpoint.port).bind(route)
       }
 
       val endpoint = HttpEndpoint.localhostWithAutomaticPort("/resources")
